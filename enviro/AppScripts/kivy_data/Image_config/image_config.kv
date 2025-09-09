@@ -1,0 +1,129 @@
+<ImageConfig>:
+    canvas:
+        Color:
+            rgb: 1, 0, 0
+        Rectangle:
+            pos: self.pos
+            size: self.size
+    
+    canvas.after:
+        Color:
+            rgba: 0.2, 0.2, 0.2, (0.4 if root.isGettingSquare else 0)
+        Rectangle:
+            pos: self.pos
+            size: self.size
+    
+    BoxLayout:
+        orientation: "horizontal"
+    
+        BoxLayout:
+            size_hint_x: .2
+            orientation: 'vertical'
+
+            Button:
+                text: "Back"
+                on_release:
+                    root.clean_on_exit()
+                    root.manager.current = "mainScreen"
+
+            Button:
+                text: "Load Image"
+                on_release:
+                    root.import_image()
+
+            Button:
+                text: "Save Data"
+                on_release:
+                    root.save_data()
+                    root.clear_screen()
+                    root.manager.current = "crochetScreen"
+
+                disabled: False if root.isShownNumbers else True
+
+        BoxLayout:
+            size_hint_x: 1
+            padding: ('10dp', '10dp', '10dp', '10dp')
+            FloatLayout:
+                Image:
+                    size_hint_x: 1
+                    pos_hint: {'x': 0, 'center_y': .5}
+                    on_touch_down: root.touch_element(args[1])
+                    on_touch_move: root.touch_element_move(args[1])
+                    on_touch_up: root.touch_element_end(args[1])
+                    id: preview_image
+                    source: ""
+                    keep_ratio: True
+                    allow_stretch: True
+                    on_size: root.update_labels()
+                    on_pos: root.update_labels()
+
+                FloatLayout:
+                    id: labels_layer
+                    size_hint: 1, 1
+
+
+        BoxLayout:
+            size_hint_x: .2
+            canvas:
+                Color:
+                    rgb: 0, 1, 0
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
+            orientation: 'vertical'
+
+            Button:
+                disabled: False if root.isShownMenu else True
+                text:'Start selecting square'
+                on_release: root.start_selecting()
+            
+            Button:
+                disabled: False if root.isShownMenu else True
+                text:f'Zoom image x{root.zoom_level}'
+                on_release: root.zoom()
+    
+
+
+        BoxLayout:
+            size_hint_x: .2
+            canvas:
+                Color:
+                    rgb: 0, 1, 1
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
+            orientation: 'vertical'
+
+
+            BoxLayout:
+                orientation: "vertical"
+
+                Button:
+                    disabled: False if root.isShownNumbers else True
+                    text: "/\\"
+                    on_release: root.increase_rows()
+                
+                Label:
+                    text: f'Number of rows: {root.rows_number}'
+
+                Button:
+                    disabled: False if root.isShownNumbers else True
+                    text: r"\/"
+                    on_release: root.decrease_rows()
+            
+            BoxLayout:
+                orientation: "vertical"
+
+                Button:
+                    disabled: False if root.isShownNumbers else True
+                    text: "/\\"
+                    on_release: root.increase_cols()
+
+                Label:
+                    text: f'Number of cols: {root.cols_number}'
+
+                Button:
+                    disabled: False if root.isShownNumbers else True
+                    text: "\/"
+                    on_release: root.decrease_cols()
+

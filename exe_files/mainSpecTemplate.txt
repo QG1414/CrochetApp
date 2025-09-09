@@ -1,0 +1,16 @@
+from kivy_deps import sdl2, glew
+
+
+a.datas += [('kivy_data/main_kv.kv', 'D:\\CrochetingHelper\\exe_files\\CrochetApp\\AppScripts\\kivy_data\main_kv.kv', 'DATA')]
+
+a.datas += [('kivy_data/Crochet_screen/Crochet_screen.kv', 'D:\\CrochetingHelper\\exe_files\\CrochetApp\\AppScripts\\kivy_data\\Crochet_screen\Crochet_screen.kv', 'DATA')]
+
+a.datas += [('kivy_data/Image_config/image_config.kv', 'D:\\CrochetingHelper\\exe_files\\CrochetApp\\AppScripts\\kivy_data\\Image_config\image_config.kv', 'DATA')]
+
+
+coll = COLLECT(
+    exe, Tree('D:\\CrochetingHelper\\exe_files\\CrochetApp\\'),
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    *[Tree(p) for p in (sdl2.dep_bins + glew.dep_bins)],
