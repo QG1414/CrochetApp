@@ -1,0 +1,120 @@
+<CrochetScreen>:
+    canvas:
+        Color:
+            rgb: 0, 0, 0
+        Rectangle:
+            pos: self.pos
+            size: self.size
+    
+    on_enter:
+        root.load_data()
+
+
+    BoxLayout:
+        orientation: "horizontal"
+
+
+        BoxLayout:
+            size_hint_x: 0.2
+            canvas:
+                Color:
+                    rgb: 1, 0, 0
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
+
+            orientation: "vertical"
+
+            Button:
+                text: "Exit"
+                on_release:
+                    root.save_on_exit()
+                    root.manager.current = "mainScreen"
+        
+        BoxLayout:
+            canvas:
+                Color:
+                    rgb: 0, 0, 0
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
+
+            orientation: "vertical"
+
+            AnchorLayout:
+                anchor_x: 'center'
+                anchor_y: 'center'
+                size_hint: 1, 1
+                on_size: root.on_window_resize()
+                GridLayout:
+                    padding: ('10dp', '10dp', '10dp', '10dp')
+                    id: imageMap
+                    rows: 1
+                    cols: 1
+                    spacing: 0, 0
+                    size_hint: None, None
+            
+            BoxLayout:
+                orientation: "horizontal"
+                size_hint: 1, 0.2
+
+                Button:
+                    text: "back"
+                    on_release:
+                        root.move_previous_line()
+
+                Button:
+                    text: "next"
+                    on_release:
+                        root.move_next_line()
+
+
+
+
+        
+        BoxLayout:
+            size_hint_x: 0.2
+            canvas:
+                Color:
+                    rgb: 0, 0, 1
+                Rectangle:
+                    pos: self.pos
+                    size: self.size
+
+            orientation: "vertical"
+
+            Label:
+                id: crotchDirection
+                text: '-->' if root.direction == 1 else "<--"
+                font_size: self.width / 5
+
+            Button:
+                text: "Change direction"
+                font_size: self.width / 8
+                on_release:
+                    root.direction = (1 if root.direction == -1 else -1)
+            
+            Label:
+                text: "You are doing great!"
+                font_size: self.width / 10
+
+            BoxLayout:
+                orientation: "horizontal"
+
+                Button:
+                    text: "\\/"
+                    font_size: self.width / 3
+                    on_release:
+                        root.simple_counter -= ( 1 if root.simple_counter > 1 else 0 )
+                Label:
+                    text: f"{root.simple_counter}"
+                    font_size: self.width / 3
+
+                Button:
+                    text: "/\\"
+                    font_size: self.width / 3
+                    on_release:
+                        root.simple_counter += 1
+
+                
+

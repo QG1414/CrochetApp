@@ -1,0 +1,40 @@
+
+#: include AppScripts/kivy_data/Image_config/image_config.kv
+#: include AppScripts/kivy_data/Crochet_screen/Crochet_screen.kv
+
+<MainScreen>:
+
+    canvas:
+        Color:
+            rgb: 0, 0, 1
+        Rectangle:
+            pos: self.pos
+            size: self.size
+
+    
+    on_enter:
+        root.load_saves()
+
+    BoxLayout:
+        orientation:'horizontal'
+    
+        BoxLayout:
+            orientation: 'vertical'
+
+            TextInput:
+                id: projectName
+                hint_text: 'Name of project'
+                multiline: False
+                on_focus: root.validate_project_name(self.focus)
+                text_validate_unfocus: True
+
+            Button:
+                text: 'Import Image'
+                on_release:
+                    root.manager.current = "Imageconf"
+                disabled: False if root.unlockImportButton and not root.ids.projectName.focus else True
+
+        ScrollView:
+            id: saves
+            do_scroll_x: False
+            do_scroll_y: True
