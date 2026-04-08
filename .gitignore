@@ -203,5 +203,7 @@ cython_debug/
 
 # Marimo
 marimo/_static/
+
+SavedProjects/
 marimo/_lsp/
 __marimo__/
