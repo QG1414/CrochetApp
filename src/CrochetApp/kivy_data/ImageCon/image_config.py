@@ -1,18 +1,28 @@
-from kivy.uix.screenmanager import Screen
-from kivy.graphics import Rectangle, Color
-from kivy.properties import BooleanProperty, NumericProperty
-from plyer import filechooser
-from PIL import Image, ImageFile
-from kivy.uix.label import Label
-from ...Helpers import SaveSystem, DataNames, CacheSystem
-from kivy.core.window import Window
 import os
+from pathlib import Path
 from typing import Final
+
+from kivy.core.window import Window
+from kivy.graphics import Color, Rectangle
+from kivy.input.providers.mouse import MouseMotionEvent
+from kivy.properties import BooleanProperty, NumericProperty
+from kivy.uix.image import Image as KImage
+from kivy.uix.label import Label
+from kivy.uix.screenmanager import Screen
+from PIL import Image
+from PIL.ImageFile import ImageFile
+from plyer import filechooser
+
+from ...Helpers import CacheSystem, CrochetLoadData, SaveSystem
+from ...kivy_customElements import CustomLabel
 
 
 class ImageConfig(Screen):
-    im: ImageFile = None
+    im: ImageFile
     rect: Rectangle = None
+    cwd: str
+    start_pos: tuple[float, float]
+
     isShownMenu: bool = BooleanProperty(False)
     isShownNumbers: bool = BooleanProperty(False)
     isGettingSquare: bool = BooleanProperty(False)
@@ -21,8 +31,11 @@ class ImageConfig(Screen):
     cols_number: int = NumericProperty(0)
 
     __PREVIMGNAME: Final[str] = "PrevImage.jpg"
+    __IMGTYPES: Final[list[str]] = ["Images", "*.jpg", "*.png", "*.web", "*.jfif"]
 
-    def __init__(self, saveProj: SaveSystem, cache: CacheSystem, **kw):
+    # region INIT
+
+    def __init__(self, saveProj: SaveSystem, cache: CacheSystem, **kw) -> None:
         super().__init__(**kw)
         self.cols_label: list[Label] = []
         self.rows_label: list[Label] = []
@@ -30,23 +43,23 @@ class ImageConfig(Screen):
         self.cache: CacheSystem = cache
         Window.bind(on_request_close=self.clean_on_exit)
 
-    def clean_on_exit(self, *args):
+    def clean_on_exit(self, *args) -> None:
         if self.manager.current != "Imageconf":
             return
 
         self.clear_screen()
         self.cache.del_tmpCache()
 
-    def clear_screen(self, *args):
+    def clear_screen(self, *args) -> None:
         self.ids.preview_image.source = ""
         self.ids.preview_image.reload()
         self.isShownMenu = False
         self.isShownNumbers = False
         self.isGettingSquare = False
         self.zoom_level = 2
-        self.clear_labels()
+        self.__clear_labels()
 
-    def clear_labels(self):
+    def __clear_labels(self) -> None:
         for col in self.cols_label:
             self.ids.labels_layer.remove_widget(col[0])
 
@@ -56,111 +69,134 @@ class ImageConfig(Screen):
         self.cols_label.clear()
         self.rows_label.clear()
 
-    def create_labels(self):
+    # endregion INIT
 
-        self.clear_labels()
+    # region CREATE_LABELS
 
-        for col in range(1, self.cols_number + 1):
-            label = Label(
-                text=str(col),
-                size_hint=(None, None),
-                size=(40, 40),
-                halign="center",
-                valign="middle",
-            )
-            label.text_size = label.size
-            label.color = (0, 0, 0, 1)
+    def create_labels(self) -> None:
+        self.__clear_labels()
+
+        self.__create_one_line(1, self.cols_number, self.cols_label)
+        self.__create_one_line(2, self.rows_number, self.rows_label)
+
+    def __create_one_line(self, start: int, end: int, save_list: list[Label]) -> None:
+        for line in range(start, end + 1):
+            label: CustomLabel = CustomLabel(str(line))
             self.ids.labels_layer.add_widget(label)
-            self.cols_label.append((label, col - 1))
+            save_list.append((label, line - 1))
 
-        for row in range(2, self.rows_number + 1):
-            label = Label(
-                text=str(row),
-                size_hint=(None, None),
-                size=(40, 40),
-                halign="center",
-                valign="middle",
-            )
-            label.color = (0, 0, 0, 1)
-            label.text_size = label.size
-            self.ids.labels_layer.add_widget(label)
-            self.rows_label.append((label, row - 1))
-
-    def update_labels(self, *args):
-
+    def update_labels(self, *args) -> None:
         if self.rows_number == 0 or self.cols_number == 0:
             return
 
-        img = self.ids.preview_image
+        offset_x, offset_y, cell_width, cell_height = self.__get_labels_pos_data()
+
+        self.__reposition_labels(
+            self.cols_label, offset_x, offset_y, cell_width, cell_height, True
+        )
+        self.__reposition_labels(
+            self.rows_label, offset_x, offset_y, cell_width, cell_height, False
+        )
+
+    def __reposition_labels(
+        self,
+        lab_list: list[Label],
+        offset_x: float,
+        offset_y: float,
+        cell_width: float,
+        cell_height: float,
+        isCol: bool,
+    ) -> None:
+        def x_posChange(x: int) -> float:
+            return x * cell_width if isCol else 0
+
+        def y_posChange(y: int) -> float:
+            return (
+                (self.rows_number - 1) if isCol else (self.rows_number - y - 1)
+            ) * cell_height
+
+        for label, cr in lab_list:
+            label.size = (cell_width, cell_height)
+            label.pos = (
+                offset_x + x_posChange(cr),
+                offset_y + y_posChange(cr),
+            )
+            label.font_size = cell_width / 1.3
+
+    def __get_labels_pos_data(self) -> tuple[float, float, float, float]:
+        img: KImage = self.ids.preview_image
         norm_w, norm_h = img.norm_image_size
         img_x, img_y = img.pos
         img_w, img_h = img.size
 
-        offset_x = img_x + (img_w - norm_w) / 2
-        offset_y = img_y + (img_h - norm_h) / 2
+        offset_x: float = img_x + (img_w - norm_w) / 2
+        offset_y: float = img_y + (img_h - norm_h) / 2
 
-        cell_width = norm_w / self.cols_number
+        cell_width: float = norm_w / self.cols_number
+        cell_height: float = norm_h / self.rows_number
 
-        cell_height = norm_h / self.rows_number
+        return (offset_x, offset_y, cell_width, cell_height)
 
-        for label, col in self.cols_label:
-            label.size = (cell_width, cell_height)
-            label.pos = (
-                offset_x + col * cell_width,
-                offset_y + (self.rows_number - 1) * cell_height,
-            )
-            label.font_size = cell_width / 1.3
+    # endregion CREATE_LABELS
 
-        for label, row in self.rows_label:
-            label.size = (cell_width, cell_height)
-            label.pos = (
-                offset_x,
-                offset_y + (self.rows_number - row - 1) * cell_height,
-            )
-            label.font_size = cell_width / 1.3
+    # region IMPORT_IMAGE
 
-    def import_image(self):
-        self.cwd = os.getcwd()
+    def import_image(self) -> None:
+        self.__switch_location(True)
         filechooser.open_file(
-            on_selection=self.selected, filters=[["Images", "*.jpg", "*.png", "*.web"]]
+            on_selection=self.__selected,
+            filters=[self.__IMGTYPES],
         )
 
-    def selected(self, selection):
+    def __selected(self, selection: list[str]) -> None:
         if len(selection) == 0:
             return
 
-        self.clear_labels()
-        self.im = Image.open(selection[0])
-        os.chdir(self.cwd)
+        self.__clear_labels()
+        self.__prepare_images(selection[0])
+        self.isShownMenu = True
+        self.isShownNumbers = False
+
+    def __prepare_images(self, path: str | Path) -> None:
+        self.im = Image.open(path)
+        self.__switch_location(False)
         self.cache.save_image(self.__PREVIMGNAME, self.im)
         self.ids.preview_image.source = str(
             self.cache.get_cache_path(self.__PREVIMGNAME)
         )
         self.ids.preview_image.reload()
-        self.isShownMenu = True
-        self.isShownNumbers = False
 
-    def start_selecting(self):
-        self.isGettingSquare = True
+    def __switch_location(self, save: bool) -> None:
+        if save:
+            self.cwd = os.getcwd()
+        elif self.cwd is not None:
+            os.chdir(self.cwd)
 
-    def zoom(self):
+    # endregion IMPORT_IMAGE
 
-        w, h = self.im.size
-        img = self.im.crop((0, 0, w / self.zoom_level, h / self.zoom_level))
-        self.cache.save_image(self.__PREVIMGNAME, img)
-        self.ids.preview_image.reload()
+    # region ZOOM
+
+    def zoom(self) -> None:
+        self.__zoom_change_image()
 
         self.zoom_level += 1
         if self.zoom_level > 4:
             self.zoom_level = 1
 
-    def get_image_size(self):
-        if self.im is None:
-            return (0, 0)
+    def __zoom_change_image(self) -> None:
+        w, h = self.im.size
+        img = self.im.crop((0, 0, w / self.zoom_level, h / self.zoom_level))
+        self.cache.save_image(self.__PREVIMGNAME, img)
+        self.ids.preview_image.reload()
 
-        return self.ids.preview_image.norm_image_size
+    # endregion ZOOM
 
-    def touch_element(self, touch):
+    # region SELECT_AREA
+
+    def start_selecting(self) -> None:
+        self.isGettingSquare = True
+
+    def touch_element(self, touch: MouseMotionEvent) -> bool:
         if not self.isGettingSquare:
             return False
 
@@ -170,50 +206,36 @@ class ImageConfig(Screen):
             self.rect = Rectangle(pos=touch.pos, size=(1, 1))
         return True
 
-    def touch_element_move(self, touch):
+    def touch_element_move(self, touch: MouseMotionEvent) -> bool:
         if not self.isGettingSquare:
             return False
 
         if self.rect and self.start_pos:
-            x1, y1 = self.start_pos
-            x2, y2 = touch.pos
-            pos = (min(x1, x2), min(y1, y2))
-            size = (abs(x1 - x2), abs(y1 - y2))
-            self.rect.pos = pos
-            self.rect.size = size
+            self.rect.pos, self.rect.size = self.__get_postion_size(
+                *self.start_pos, *touch.pos
+            )
 
         return True
 
-    def touch_element_end(self, touch):
+    def touch_element_end(self, touch: MouseMotionEvent) -> bool:
         if not self.isGettingSquare:
             return False
 
         if self.rect and self.start_pos:
-            x1, y1 = self.start_pos
-            x2, y2 = touch.pos
-            width = round(abs(x1 - x2))
-            height = round(abs(y1 - y2))
+            (_, _), (width, height) = self.__get_postion_size(
+                *self.start_pos, *touch.pos
+            )
 
-            zoom_modif = self.zoom_level - 1
-
-            if zoom_modif <= 0:
-                zoom_modif = 4
+            zoom_modif = self.zoom_level - 1 if self.zoom_level != 1 else 4
 
             if width != 0 and height != 0:
-                width = width / zoom_modif
-                height = height / zoom_modif
-
-                image_width, image_height = self.get_image_size()
-
-                self.cols_number = round(image_width / width)
-                self.rows_number = round(image_height / height)
-
                 self.isShownNumbers = True
-
+                self.rows_number, self.cols_number = self.__calculate_rows_cols(
+                    width, height, zoom_modif
+                )
                 self.create_labels()
                 self.update_labels()
 
-            self.start_pos = None
             self.canvas.remove(self.rect)
 
         self.zoom_level = 1
@@ -222,83 +244,81 @@ class ImageConfig(Screen):
 
         return True
 
-    def increase_rows(self):
-        self.rows_number += 1
+    def __get_postion_size(
+        self, x1: float, y1: float, x2: float, y2: float
+    ) -> tuple[tuple[float, float], tuple[float, float]]:
+        return ((min(x1, x2), min(y1, y2)), (round(abs(x1 - x2)), round(abs(y1 - y2))))
 
-        label = Label(
-            text=str(self.rows_number),
-            size_hint=(None, None),
-            size=(40, 40),
-            halign="center",
-            valign="middle",
-        )
-        label.color = (0, 0, 0, 1)
-        label.text_size = label.size
-        self.ids.labels_layer.add_widget(label)
-        self.rows_label.append((label, self.rows_number - 1))
+    def __get_image_size(self) -> tuple[float, float]:
+        if self.im is None:
+            return (0, 0)
 
-        self.update_labels()
+        return self.ids.preview_image.norm_image_size
 
-    def increase_cols(self):
-        self.cols_number += 1
+    def __calculate_rows_cols(
+        self, width: float, height: float, zoom_modif: int
+    ) -> tuple[int, int]:
+        width = width / zoom_modif
+        height = height / zoom_modif
 
-        label = Label(
-            text=str(self.cols_number),
-            size_hint=(None, None),
-            size=(40, 40),
-            halign="center",
-            valign="middle",
-        )
-        label.color = (0, 0, 0, 1)
-        label.text_size = label.size
-        self.ids.labels_layer.add_widget(label)
-        self.cols_label.append((label, self.cols_number - 1))
+        image_width, image_height = self.__get_image_size()
 
-        self.update_labels()
+        return (round(image_height / height), round(image_width / width))
 
-    def decrease_rows(self):
+    # endregion SELECT_AREA
 
-        if self.rows_number == 1:
+    # region MODIFY_ROWS_COLS
+
+    def change_rows_cols(self, direction: int, isRow: bool) -> None:
+        if not self.__rc_in_range(direction, isRow):
             return
 
-        self.rows_number -= 1
-
-        if self.cols_number > 0:
-            self.ids.labels_layer.remove_widget(self.rows_label.pop(-1)[0])
-
-        if self.rows_number == 1 and self.cols_number != 0:
-            for col in self.cols_label:
-                self.ids.labels_layer.remove_widget(col[0])
-            self.cols_label.clear()
-            self.cols_number = 0
+        if direction > 0:
+            self.__increase_rc(isRow)
+        else:
+            self.__decrease_rc(isRow)
 
         self.update_labels()
 
-    def decrease_cols(self):
+    def __rc_in_range(self, direction: int, isRow: bool) -> bool:
+        return (isRow and self.rows_number + direction >= 1) or (
+            not isRow and self.cols_number + direction >= 1
+        )
 
-        if self.cols_number == 0:
-            return
+    def __decrease_rc(self, isRow: bool) -> None:
+        listToChange: list[Label]
+        if isRow:
+            self.rows_number -= 1
+            listToChange = self.rows_label
+        else:
+            self.cols_number -= 1
+            listToChange = self.cols_label
 
-        self.cols_number -= 1
+        tmpLabel: Label = listToChange.pop(-1)[0]
+        self.ids.labels_layer.remove_widget(tmpLabel)
 
-        self.ids.labels_layer.remove_widget(self.cols_label.pop(-1)[0])
+    def __increase_rc(self, isRow: bool) -> None:
+        listToChange: list[Label]
+        if isRow:
+            self.rows_number += 1
+            listToChange = self.rows_label
+        else:
+            self.cols_number += 1
+            listToChange = self.cols_label
 
-        if self.cols_number == 0 and self.rows_number != 0:
-            for row in self.rows_label:
-                self.ids.labels_layer.remove_widget(row[0])
-            self.rows_label.clear()
-            self.rows_number = 0
+        tmpIndex: int = self.rows_number if isRow else self.cols_number
+        label: Label = CustomLabel(str(tmpIndex))
+        self.ids.labels_layer.add_widget(label)
 
-        self.update_labels()
+        listToChange.append((label, tmpIndex - 1))
 
-    def save_data(self):
+    # endregion MODIFY_ROWS_COLS
+
+    def save_data(self) -> None:
+        cld: CrochetLoadData = CrochetLoadData()
+        cld.rows = self.rows_number
+        cld.cols = self.cols_number
         self.saveProj.save_data(
             self.im,
-            {
-                DataNames.ROWS: self.rows_number,
-                DataNames.COLS: self.cols_number,
-                DataNames.CURR_ROW: 1,
-                DataNames.DIRECT: -1,
-                DataNames.COUNTER: 1,
-            },
+            cld,
         )

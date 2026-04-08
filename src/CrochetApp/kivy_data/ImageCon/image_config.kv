@@ -101,7 +101,7 @@
                 Button:
                     disabled: False if root.isShownNumbers else True
                     text: "/\\"
-                    on_release: root.increase_rows()
+                    on_release: root.change_rows_cols(1, True)
                 
                 Label:
                     text: f'Number of rows: {root.rows_number}'
@@ -109,7 +109,7 @@
                 Button:
                     disabled: False if root.isShownNumbers else True
                     text: r"\/"
-                    on_release: root.decrease_rows()
+                    on_release: root.change_rows_cols(-1, True)
             
             BoxLayout:
                 orientation: "vertical"
@@ -117,7 +117,7 @@
                 Button:
                     disabled: False if root.isShownNumbers else True
                     text: "/\\"
-                    on_release: root.increase_cols()
+                    on_release: root.change_rows_cols(1, False)
 
                 Label:
                     text: f'Number of cols: {root.cols_number}'
@@ -125,5 +125,5 @@
                 Button:
                     disabled: False if root.isShownNumbers else True
                     text: "\/"
-                    on_release: root.decrease_cols()
+                    on_release: root.change_rows_cols(-1, False)
 

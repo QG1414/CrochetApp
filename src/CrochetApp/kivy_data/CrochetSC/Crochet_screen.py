@@ -1,12 +1,22 @@
-from kivy.uix.screenmanager import Screen
+from pathlib import Path
+from typing import Final
+
+from kivy.clock import Clock
+from kivy.core.window import Window
+from kivy.properties import NumericProperty
 from kivy.uix.image import Image
 from kivy.uix.label import Label
-from kivy.uix.widget import Widget
-from kivy.clock import Clock
-from ...Helpers import SaveSystem, DataNames, CacheSystem
-from PIL import Image as pil_im, ImageEnhance
-from kivy.properties import NumericProperty
-from kivy.core.window import Window
+from kivy.uix.screenmanager import Screen
+from PIL import Image as pil_im
+
+from ...Helpers import (
+    BrightnessTypes,
+    CacheSystem,
+    CrochetLoadData,
+    SaveSystem,
+    c_img_bright,
+)
+from ...kivy_customElements import CrochetColLabel, CrochetCustomImage, CrochetRowLabel
 
 
 class CrochetScreen(Screen):
@@ -14,224 +24,230 @@ class CrochetScreen(Screen):
     direction = NumericProperty(-1)
     simple_counter = NumericProperty(1)
 
-    def __init__(self, saveProj: SaveSystem, cache: CacheSystem, **kw):
+    TMP_PART_NAME: Final[str] = "Part{}.png"
+    loaded_data: CrochetLoadData
+
+    # region INIT
+
+    def __init__(self, saveProj: SaveSystem, cache: CacheSystem, **kw) -> None:
         super().__init__(**kw)
         self.saveProj: SaveSystem = saveProj
         self.cache: CacheSystem = cache
-        self.rows: int = 0
-        self.cols: int = 0
-        self.current_row: int = 1
-        self.cells: list[list[Image]] = list()
+
+        self.cells: list[Image] = list()
         self.col_labels: list[Label] = list()
         self.row_labels: list[Label] = list()
         Window.bind(on_key_up=self.key_up)
         Window.bind(on_request_close=self.save_on_exit)
+        Window.bind(on_move=self.on_window_resize)
 
-    def save_on_exit(self, *args):
+    def save_on_exit(self, *args) -> None:
         if self.manager.current != "crochetScreen":
             return
 
-        self.saveProj.save_data(
-            None,
-            {
-                DataNames.ROWS: self.rows,
-                DataNames.COLS: self.cols,
-                DataNames.CURR_ROW: self.current_row,
-                DataNames.DIRECT: self.direction,
-                DataNames.COUNTER: self.simple_counter,
-            },
-        )
+        self.loaded_data.direct = self.direction
+        self.loaded_data.counter = self.simple_counter
+        self.saveProj.save_data(None, self.loaded_data)
         self.cache.del_tmpCache()
-        self.ids.imageMap.clear_widgets()
+        self.__clear_data()
 
-    def key_up(self, *args):
-        if isinstance(args, tuple):
-            code = args[2]
-            if code == 82:
-                self.move_previous_line()
-            elif code == 81:
-                self.move_next_line()
-
-    def load_data(self):
+    def __clear_data(self) -> None:
         self.ids.imageMap.clear_widgets()
+        self.ids.colLabelMap.clear_widgets()
+        self.ids.rowLabelMap.clear_widgets()
         self.cells.clear()
         self.col_labels.clear()
         self.row_labels.clear()
 
-        loaded_data = self.saveProj.load_data()
+    # endregion INIT
 
-        self.rows = loaded_data[DataNames.ROWS]
-        self.cols = loaded_data[DataNames.COLS]
-        self.current_row = loaded_data[DataNames.CURR_ROW]
-        self.direction = loaded_data[DataNames.DIRECT]
-        self.simple_counter = loaded_data[DataNames.COUNTER]
+    # region LOAD
 
-        self.ids.imageMap.rows = self.rows + 1
-        self.ids.imageMap.cols = self.cols + 1
+    def load_data(self) -> None:
+        self.__clear_data()
 
-        self.project_generation()
+        tmpLoad: CrochetLoadData | None = self.saveProj.load_data()
 
-        self.ids.imageMap.add_widget(Widget())
+        if tmpLoad is None:
+            return
 
-        for i in range(self.cols):
-            element_label = Label(text=f"{i+1}")
-            self.col_labels.append(element_label)
-            self.ids.imageMap.add_widget(element_label)
+        self.loaded_data = tmpLoad
 
-        for i in range(self.rows):
-            dummy = list()
-            for j in range(self.cols + 1):
-                if j == 0:
-                    element_label = Label(text=f"{i+1}")
-                    self.row_labels.append(element_label)
-                    self.ids.imageMap.add_widget(element_label)
-                    continue
-                dummy.append(
-                    Image(
-                        source=str(
-                            self.cache.get_cache_path(
-                                f"part{i * self.cols + (j-1)}.png",
-                            )
-                        ),
-                        size_hint=(1, 1),
-                        allow_stretch=True,
-                        keep_ratio=False,
-                    )
-                )
-                dummy[-1].reload()
-                self.ids.imageMap.add_widget(dummy[-1])
-
-            if len(dummy) != 0:
-                self.cells.append(dummy)
+        self.__assign_load_values()
+        self.project_files_generation()
+        self.__create_labels()
 
         Clock.schedule_once(self.on_window_resize, 0)
 
-    def project_generation(self):
+    def __assign_load_values(self) -> None:
+        self.direction = self.loaded_data.direct
+        self.simple_counter = self.loaded_data.counter
+
+        self.ids.colLabelMap.rows = self.loaded_data.rows
+        self.ids.rowLabelMap.cols = self.loaded_data.cols
+        self.ids.imageMap.rows = self.loaded_data.rows
+
+    def __create_labels(self) -> None:
+        for i in range(self.loaded_data.cols):
+            element_label = CrochetColLabel(i)
+            self.col_labels.append(element_label)
+            self.ids.rowLabelMap.add_widget(element_label)
+
+        for i in range(self.loaded_data.rows):
+            element_label = CrochetRowLabel(i)
+            self.row_labels.append(element_label)
+            self.ids.colLabelMap.add_widget(element_label)
+            self.__add_new_image_row(i)
+
+    def __add_new_image_row(self, index: int) -> None:
+        dummy: Image = CrochetCustomImage(
+            self.cache.get_cache_path(
+                self.TMP_PART_NAME.format(index),
+            )
+        )
+        dummy.reload()
+        self.ids.imageMap.add_widget(dummy)
+        self.cells.append(dummy)
+
+    # endregion LOAD
+
+    # region TMP_FILES_GENERATION
+
+    def project_files_generation(self) -> None:
+
+        checkImg: Path | None = self.saveProj.get_thumbnail()
+
+        if checkImg is None:
+            return
+
         tmp_img = pil_im.open(
-            self.saveProj.get_thumbnail(),
+            checkImg,
             "r",
         )
 
-        cell_width = tmp_img.width / self.cols
-        cell_height = tmp_img.height / self.rows
+        self.aspect_ratio, cell_height = self.__calculate_asp_height(tmp_img)
 
-        pos_x = 0
-        pos_y = 0
-
-        for i in range(self.rows):
-            pos_x = 0
-            for j in range(self.cols):
-                cropped_part = tmp_img.crop(
-                    (pos_x, pos_y, pos_x + cell_width, pos_y + cell_height)
-                )
-                enhancer = ImageEnhance.Brightness(cropped_part)
-                darker_image = enhancer.enhance(0.5)
-                self.cache.save_image(
-                    f"part{i*self.cols+j}.png",
-                    (darker_image if i != (self.current_row - 1) else cropped_part),
-                )
-                pos_x += cell_width
+        pos_y: float = 0
+        for i in range(self.loaded_data.rows):
+            self.__generate_one_crop(i, tmp_img, pos_y, cell_height)
             pos_y += cell_height
 
-    def move_next_line(self):
-        if self.current_row == self.rows:
+    def __calculate_asp_height(self, tmp_img: Image) -> tuple[float, float]:
+        return (
+            (tmp_img.width / tmp_img.height),
+            (tmp_img.height / self.loaded_data.rows),
+        )
+
+    def __generate_one_crop(
+        self, index: int, tmp_img: Image, pos_y: float, cell_height: float
+    ) -> None:
+        cropped_part = tmp_img.crop((0, pos_y, tmp_img.width, pos_y + cell_height))
+        self.cache.save_image(
+            self.TMP_PART_NAME.format(index),
+            (
+                c_img_bright(cropped_part, BrightnessTypes.INACTIVE)
+                if index != (self.loaded_data.curr_row - 1)
+                else cropped_part
+            ),
+        )
+
+    # endregion TMP_FILES_GENERATION
+
+    # region MOVE_LINE
+
+    def key_up(self, *args) -> None:
+        if isinstance(args, tuple):
+            code = args[2]
+            if code == 82:
+                self.move_line(-1)
+            elif code == 81:
+                self.move_line(1)
+
+    def move_line(self, dir: int = 1) -> None:
+        if (
+            self.loaded_data.curr_row + dir > self.loaded_data.rows
+            or self.loaded_data.curr_row + dir <= 0
+        ):
             return
 
-        for col in range(self.cols):
-            old_img = pil_im.open(
-                self.cache.get_cache_path(
-                    f"part{(self.current_row-1) * self.cols + col}.png",
-                ),
-                "r",
-            )
-            new_img = pil_im.open(
-                self.cache.get_cache_path(
-                    f"part{(self.current_row) * self.cols + col}.png",
-                ),
-                "r",
-            )
-            enhancer_old = ImageEnhance.Brightness(old_img)
-            enhancer_new = ImageEnhance.Brightness(new_img)
-            old_img = enhancer_old.enhance(0.5)
-            new_img = enhancer_new.enhance(2)
-            self.cache.save_image(
-                f"part{(self.current_row-1) * self.cols + col}.png",
-                old_img,
-            )
-            self.cache.save_image(
-                f"part{(self.current_row) * self.cols + col}.png",
-                new_img,
-            )
-            self.cells[self.current_row - 1][col].reload()
-            self.cells[self.current_row][col].reload()
+        oldRow: int = self.loaded_data.curr_row - 1
 
-        if self.direction > 0:
-            self.direction = -1
-        else:
-            self.direction = 1
+        self.__activateDeactivateLine(oldRow, BrightnessTypes.INACTIVE)
+        self.__activateDeactivateLine(oldRow + dir, BrightnessTypes.ACTIVE)
 
-        self.current_row += 1
+        self.direction = -self.direction
+        self.loaded_data.curr_row += dir
 
-    def move_previous_line(self):
-        if self.current_row == 1:
+    def __activateDeactivateLine(self, linePos: int, bt: BrightnessTypes) -> None:
+        tmpPath: Path | None = self.cache.get_cache_path(
+            self.TMP_PART_NAME.format(linePos),
+        )
+
+        if tmpPath is None:
             return
 
-        self.current_row -= 1
-
-        for col in range(self.cols):
-            new_img = pil_im.open(
-                self.cache.get_cache_path(
-                    f"part{(self.current_row-1) * self.cols + col}.png",
-                ),
-                "r",
-            )
-            old_img = pil_im.open(
-                self.cache.get_cache_path(
-                    f"part{(self.current_row) * self.cols + col}.png",
-                ),
-                "r",
-            )
-            enhancer_old = ImageEnhance.Brightness(old_img)
-            enhancer_new = ImageEnhance.Brightness(new_img)
-            old_img = enhancer_old.enhance(0.5)
-            new_img = enhancer_new.enhance(2)
+        with pil_im.open(
+            tmpPath,
+            "r",
+        ) as img:
             self.cache.save_image(
-                f"part{(self.current_row-1) * self.cols + col}.png",
-                new_img,
+                self.TMP_PART_NAME.format(linePos),
+                c_img_bright(img, bt),
             )
-            self.cache.save_image(
-                f"part{(self.current_row) * self.cols + col}.png",
-                old_img,
-            )
-            self.cells[self.current_row - 1][col].reload()
-            self.cells[self.current_row][col].reload()
+            self.cells[linePos].reload()
 
-        if self.direction > 0:
-            self.direction = -1
-        else:
-            self.direction = 1
+    # endregion MOVE_LINE
 
-    def on_window_resize(self, *args):
-        if self.rows == 0 or self.cols == 0:
+    # region RESIZE_WINDOW_LABELS
+
+    def on_window_resize(self, *args) -> None:
+        if (
+            not hasattr(self, "loaded_data")
+            or self.loaded_data.rows == 0
+            or self.loaded_data.cols == 0
+        ):
             return
 
-        aspect_ratio = self.rows / self.cols
+        self.ids.baseMap.width, self.ids.baseMap.height = self.__cal_crochet_size(
+            self.ids.imageMapMainElement.width, self.ids.imageMapMainElement.height
+        )
+        self.__update_labels()
 
-        max_width = self.ids.imageMap.parent.width
-        max_height = self.ids.imageMap.parent.height
+    def __cal_crochet_size(
+        self, maxWidth: float, maxHeight: float
+    ) -> tuple[float, float]:
+        padding: float = 20.0
+        new_width: float = 0.0
+        new_height: float = 0.0
 
-        if max_width * aspect_ratio <= max_height:
-            self.ids.imageMap.width = max_width
-            self.ids.imageMap.height = max_width * aspect_ratio
+        if maxHeight * self.aspect_ratio < maxWidth:
+            new_height = maxHeight
+            new_width = maxHeight * self.aspect_ratio
         else:
-            self.ids.imageMap.height = max_height
-            self.ids.imageMap.width = max_height * (1.0 / aspect_ratio)
+            new_width = maxWidth
+            new_height = maxWidth * (1.0 / self.aspect_ratio)
 
-        self.update_labels()
+        new_width = new_width if padding >= new_width else new_width - padding
+        new_height = new_height if padding >= new_height else new_height - padding
 
-    def update_labels(self, *args):
+        return (new_width, new_height)
+
+    def __update_labels(self, *args) -> None:
         for label in self.col_labels:
-            label.font_size = self.ids.imageMap.width / self.cols / 1.5
+            label.font_size = self.ids.baseMap.width / self.loaded_data.cols * 0.6723
 
         for label in self.row_labels:
-            label.font_size = self.ids.imageMap.height / self.rows / 1.5
+            label.font_size = self.ids.baseMap.height / self.loaded_data.rows * 0.6723
+
+        row_size = self.ids.rowLabelMap.size_hint[1]
+        img_size = self.ids.imageMap.size_hint[1]
+        padding = self.ids.baseMap.height * (row_size / (row_size + img_size))
+
+        self.ids.colLabelMap.padding = (
+            0,
+            padding,
+            0,
+            0,
+        )
+
+    # endregion RESIZE_WINDOW_LABELS

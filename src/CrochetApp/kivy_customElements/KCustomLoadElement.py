@@ -1,13 +1,21 @@
+from collections.abc import Callable
+from pathlib import Path
+
+from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.image import Image
 from kivy.uix.label import Label
-from kivy.uix.boxlayout import BoxLayout
-from pathlib import Path
+
 from .KCustomButton import CustomButton
 
 
 class LoadData(BoxLayout):
     def __init__(
-        self, sourceS: Path, text: str, del_method: any, load_method: any, **kwargs
+        self,
+        sourceS: Path,
+        text: str,
+        del_method: Callable,
+        load_method: Callable,
+        **kwargs
     ) -> None:
         super().__init__(**kwargs)
         self.orientation = "horizontal"

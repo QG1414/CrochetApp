@@ -15,7 +15,7 @@
 
 
         BoxLayout:
-            size_hint_x: 0.2
+            size_hint_x: 0.05
             canvas:
                 Color:
                     rgb: 1, 0, 0
@@ -26,7 +26,7 @@
             orientation: "vertical"
 
             Button:
-                text: "Exit"
+                text: "X"
                 on_release:
                     root.save_on_exit()
                     root.manager.current = "mainScreen"
@@ -38,42 +38,67 @@
                 Rectangle:
                     pos: self.pos
                     size: self.size
-
+            
             orientation: "vertical"
 
             AnchorLayout:
+                id: imageMapMainElement
                 anchor_x: 'center'
                 anchor_y: 'center'
                 size_hint: 1, 1
-                on_size: root.on_window_resize()
                 GridLayout:
-                    padding: ('10dp', '10dp', '10dp', '10dp')
-                    id: imageMap
+                    id: baseMap
                     rows: 1
-                    cols: 1
+                    cols: 2
                     spacing: 0, 0
                     size_hint: None, None
+                    GridLayout:
+                        id: colLabelMap
+                        rows: 1
+                        cols: 1
+                        spacing: 0, 0
+                        size_hint: 0.1, 1
+                        padding: 0, 0, 0, 0
+                    GridLayout:
+                        rows: 2
+                        cols: 1
+                        spacing: 0, 0
+                        size_hint: 1, 1
+
+                        GridLayout:
+                            id: rowLabelMap
+                            rows: 1
+                            cols: 1
+                            spacing: 0.3, 0
+                            size_hint: 1, 0.05
+                        
+                        GridLayout:
+                            id: imageMap
+                            rows: 1
+                            cols: 1
+                            spacing: 0, 0
+                            size_hint: 1, 1
             
             BoxLayout:
                 orientation: "horizontal"
-                size_hint: 1, 0.2
+                size_hint: 1, 0.05
 
                 Button:
                     text: "back"
                     on_release:
-                        root.move_previous_line()
+                        root.move_line(-1)
 
                 Button:
                     text: "next"
                     on_release:
-                        root.move_next_line()
+                        root.move_line(1)
 
 
 
 
         
         BoxLayout:
-            size_hint_x: 0.2
+            size_hint_x: 0.1
             canvas:
                 Color:
                     rgb: 0, 0, 1
